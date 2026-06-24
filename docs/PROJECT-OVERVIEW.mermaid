@@ -1,0 +1,217 @@
+---
+title: Ginie Magic Hub - Complete Project Architecture
+---
+
+## 1. Core Database Entities (Class Diagram)
+
+```mermaid
+classDiagram
+    class User {
+        +id: UUID
+        +email: string
+        +role: enum
+    }
+    
+    class Profile {
+        +user_id: UUID
+        +full_name: string
+        +categories: string[]
+        +rating: numeric
+        +credits: integer
+        +completed_jobs: int
+        +is_verified: bool
+    }
+    
+    class Job {
+        +id: UUID
+        +poster_id: UUID
+        +title: string
+        +description: text
+        +credits_reward: int
+        +status: enum('open','in_progress','completed')
+        +location_lat: float
+        +location_lng: float
+        +category: string
+        +selected_helper_id: UUID
+    }
+    
+    class Bid {
+        +id: UUID
+        +job_id: UUID
+        +helper_id: UUID
+        +message: text
+        +proposed_credits: int
+    }
+    
+    class Message {
+        +id: UUID
+        +job_id: UUID
+        +sender_id: UUID
+        +content: text
+    }
+    
+    class Escrow {
+        +id: UUID
+        +job_id: UUID
+        +payer_id: UUID
+        +amount: int
+        +status: enum
+    }
+    
+    class Rating {
+        +id: UUID
+        +job_id: UUID
+        +rater_id: UUID
+        +rated_id: UUID
+        +stars: int(1-5)
+    }
+    
+    class Verification {
+        +id: UUID
+        +user_id: UUID
+        +status: enum
+        +document_url: string
+    }
+    
+    class Transaction {
+        +id: UUID
+        +user_id: UUID
+        +type: enum
+        +amount: int
+    }
+    
+    User ||--o{ Profile : has
+    User ||--o{ Job : "posts (poster_id)"
+    User ||--o{ Job : "selected as (selected_helper_id)"
+    User ||--o{ Bid : "submits (helper_id)"
+    Job ||--o{ Bid : "receives"
+    Job ||--o{ Message : "chat"
+    Job ||--o|| Escrow : "holds funds"
+    Job ||--o{ Rating : "gets rated"
+    User ||--o{ Verification : "has"
+    User ||--o{ Transaction : "has"
+    User ||--o{ Message : "sends"
+```
+
+## 2. Frontend Component Architecture (Flowchart)
+
+```mermaid
+flowchart TB
+    subgraph Entry["Entry Points"]
+        index["index.html"]
+        main["main.tsx<br/>ReactDOM.render"]
+        index --> main
+    end
+    
+    subgraph Providers["Providers (App.tsx)"]
+        Query["QueryClientProvider<br/>(TanStack Query)"]
+        Router["BrowserRouter<br/>(React Router)"]
+        Auth["AuthProvider<br/>(Supabase Auth)"]
+        UI["TooltipProvider<br/>shadcn/ui"]
+        Toast["Toaster + Sonner"]
+    end
+    
+    subgraph Routes["Routes (Protected/Admin Wrappers)"]
+        Public["Public:<br/>/, /auth/callback,<br/>/reset-password"]
+        ModeSel["Protected:<br/>/mode-select"]
+        Dash["Protected+Mode:<br/>/dashboard, /profile,<br/>/wallet"]
+        Services["Protected+Mode:<br/>/services, /post-job,<br/>/jobs, /job/:id"]
+        Chat["Protected+Mode:<br/>/chat/:jobId, /rate/:jobId"]
+        Nearby["Protected+Mode:<br/>/nearby (Leaflet Map)"]
+        Admin["AdminRoute:<br/>/admin"]
+        NotFound["* NotFound"]
+    end
+    
+    subgraph Features["Pages → Components → Hooks"]
+        Pages["Pages (19 pages)"]
+        Components["Components:<br/>UI (shadcn), Layout,<br/>Admin*, Chat*, Verification"]
+        HooksCtx["Hooks/Context:<br/>useAuth, useToast,<br/>useVerification"]
+    end
+    
+    subgraph Backend["Supabase Integration"]
+        Client["supabase/client.ts"]
+        Types["types.ts"]
+        DB["PostgreSQL<br/>(RLS Policies)"]
+        Realtime["Realtime Subs<br/>(Chats)"]
+        Storage["Storage<br/>(Images/Docs)"]
+        Functions["Edge Functions<br/>(daily-credits, seed)"]
+    end
+    
+    subgraph Utils["Utils/Libs"]
+        Cats["categories.ts"]
+        Dist["distance.ts"]
+        Utils["utils.ts"]
+    end
+    
+    main --> Providers
+    Providers --> Routes
+    Routes --> Features
+    Features --> HooksCtx --> Client --> Backend
+    Features --> Utils
+    Routes --> NotFound
+    
+    style Entry fill:#e1f5fe
+    style Providers fill:#f3e5f5
+    style Backend fill:#e8f5e8
+```
+
+## 3. User Journey (Sequence Diagram)
+
+```mermaid
+sequenceDiagram
+    participant HS as Help Seeker
+    participant Helper
+    participant App as React App
+    participant Supabase as Supabase
+    participant DB as PostgreSQL
+    
+    Note over HS,DB: 1. Post Job
+    HS->>App: /post-job → create job
+    App->>Supabase: jobs.insert()
+    Supabase->>DB: CREATE job
+    
+    Note over Helper,DB: 2. Browse & Bid
+    Helper->>App: /jobs or /nearby → query jobs
+    App->>Supabase: jobs.select().nearby()
+    Supabase->>DB: SELECT jobs (location idx)
+    DB-->>Supabase: jobs list
+    Supabase-->>App: jobs
+    Helper->>App: bid on job
+    App->>Supabase: bids.insert()
+    
+    Note over HS,Helper: 3. Select → Chat → Complete
+    HS->>App: /job/:id → select helper
+    App->>Supabase: jobs.update(selected_helper_id)
+    App->>Supabase: escrow.insert()
+    Helper->>App: /chat/:id → realtime messages
+    Supabase->>DB: INSERT messages (realtime)
+    Note over App: Escrow holds credits
+    
+    HS->>App: Mark complete /rate/:id
+    App->>Supabase: complete_job RPC<br/>escrow.release() + ratings.insert()
+    Supabase->>DB: UPDATE status, transfer credits,<br/>UPDATE profiles.rating/completed_jobs
+    
+    Note over HS,Helper: Loop: Earn/Spend credits
+```
+
+## Tech Stack Summary
+
+```mermaid
+pie
+    title Tech Distribution
+    "Frontend (React/Vite/TS)" : 40
+    "UI (shadcn/Tailwind)" : 25
+    "State (Query/Forms)" : 15
+    "Backend (Supabase)" : 15
+    "Other (Leaflet/Maps)" : 5
+```
+
+---
+
+**How to view:**
+- **VSCode**: Install "Mermaid Markdown Syntax Highlighting" or "Mermaid Chart" extension.
+- **Browser**: Copy sections to [mermaid.live](https://mermaid.live).
+- **GitHub**: Paste into .md file (GitHub renders Mermaid).
+
+**CLI Demo**: Run `open /Users/abhinavnegi/Desktop/genie-magic-hub-main/docs/PROJECT-OVERVIEW.mermaid` (macOS) or copy to mermaid.live.
+
