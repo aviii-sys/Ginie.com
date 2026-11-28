@@ -1,141 +1,271 @@
 import { useEffect, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
-import { useAuth } from "@/contexts/AuthContext";
+import { Link, useParams } from "react-router-dom";
+import { toast } from "sonner";
+import { Clock, Heart, Loader2, Lock, Star } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import DashboardLayout from "@/components/DashboardLayout";
-import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
-import { useToast } from "@/hooks/use-toast";
-import { motion } from "framer-motion";
-import { Star, Loader2 } from "lucide-react";
 import type { Database } from "@/integrations/supabase/types";
+import { useAuth } from "@/contexts/AuthContext";
+import DashboardLayout from "@/components/DashboardLayout";
+import { EmptyState, ErrorState, PageLoader } from "@/components/ginie/States";
+import UserAvatar from "@/components/ginie/UserAvatar";
+import VerifiedBadge from "@/components/VerifiedBadge";
+import { Ripples } from "@/components/ginie/member/MemberUi";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { submitRating } from "@/lib/api/actions";
+import { fetchPublicProfile, type PublicProfile } from "@/lib/api/public";
+import { errorMessage } from "@/lib/api/errors";
+import { firstName } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { usePageTitle } from "@/hooks/usePageTitle";
 
 type Job = Database["public"]["Tables"]["jobs"]["Row"];
 
+const STAR_WORDS = ["", "Poor", "Fair", "Good", "Great", "Excellent"];
+const REVIEW_MAX = 1000;
+
 export default function RatePage() {
+  usePageTitle("Rate the exchange");
   const { jobId } = useParams<{ jobId: string }>();
   const { user } = useAuth();
-  const navigate = useNavigate();
-  const { toast } = useToast();
 
   const [job, setJob] = useState<Job | null>(null);
+  const [rated, setRated] = useState<PublicProfile | null>(null);
+  const [state, setState] = useState<"loading" | "form" | "done" | "private" | "not-complete" | "error">("loading");
+  const [reloadKey, setReloadKey] = useState(0);
+
   const [stars, setStars] = useState(0);
-  const [hoverStars, setHoverStars] = useState(0);
+  const [hover, setHover] = useState(0);
   const [review, setReview] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [alreadyRated, setAlreadyRated] = useState(false);
-  const [pageLoading, setPageLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (!jobId || !user) return;
-    const init = async () => {
-      const { data: jobData } = await supabase.from("jobs").select("*").eq("id", jobId).single();
-      setJob(jobData);
+    let active = true;
+    setState("loading");
 
-      const { data: existing } = await supabase
-        .from("ratings")
-        .select("id")
-        .eq("job_id", jobId)
-        .eq("rater_id", user.id)
-        .maybeSingle();
-      setAlreadyRated(!!existing);
-      setPageLoading(false);
+    (async () => {
+      try {
+        // RLS returns the job only to its two participants.
+        const { data: row, error } = await supabase.from("jobs").select("*").eq("id", jobId).maybeSingle();
+        if (error) throw error;
+        if (!active) return;
+        if (!row || (row.poster_id !== user.id && row.selected_helper_id !== user.id)) {
+          setState("private");
+          return;
+        }
+        setJob(row);
+
+        const ratedId = row.poster_id === user.id ? row.selected_helper_id : row.poster_id;
+        const [{ data: existing, error: ratingError }, profile] = await Promise.all([
+          supabase.from("ratings").select("id").eq("job_id", jobId).eq("rater_id", user.id).maybeSingle(),
+          ratedId ? fetchPublicProfile(ratedId) : Promise.resolve(null),
+        ]);
+        if (ratingError) throw ratingError;
+        if (!active) return;
+        setRated(profile);
+
+        if (existing) setState("done");
+        else if (row.status !== "completed") setState("not-complete");
+        else setState("form");
+      } catch {
+        if (active) setState("error");
+      }
+    })();
+
+    return () => {
+      active = false;
     };
-    init();
-  }, [jobId, user]);
+  }, [jobId, user, reloadKey]);
 
-  const handleSubmit = async () => {
-    if (!user || !job || !jobId || stars === 0) {
-      toast({ title: "Error", description: "Please select a rating.", variant: "destructive" });
-      return;
-    }
+  const name = firstName(rated?.full_name ?? "them");
 
-    const ratedId = user.id === job.poster_id ? job.selected_helper_id : job.poster_id;
-    if (!ratedId) return;
-
-    setLoading(true);
-    const { error } = await supabase.from("ratings").insert({
-      job_id: jobId,
-      rater_id: user.id,
-      rated_id: ratedId,
-      stars,
-      review: review.trim(),
-    });
-
-    setLoading(false);
-    if (error) {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    } else {
-      toast({ title: "Rating submitted!", description: "Thank you for your feedback." });
-      navigate("/dashboard");
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!job || stars === 0 || submitting) return;
+    setSubmitting(true);
+    try {
+      await submitRating(job.id, stars, review.trim());
+      setState("done");
+      toast.success("Thanks for your rating");
+    } catch (error) {
+      toast.error("Couldn't save your rating", { description: errorMessage(error) });
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  if (pageLoading) {
-    return <DashboardLayout><div className="flex justify-center py-12"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div></DashboardLayout>;
+  if (state === "loading") {
+    return (
+      <DashboardLayout width="narrow">
+        <PageLoader />
+      </DashboardLayout>
+    );
   }
 
-  if (alreadyRated) {
+  if (state === "error") {
     return (
-      <DashboardLayout>
-        <div className="mx-auto max-w-md glass-card rounded-xl p-8 text-center">
-          <Star className="mx-auto mb-3 h-10 w-10 text-accent fill-accent" />
-          <p className="text-foreground font-medium">You've already rated this job.</p>
-          <Button onClick={() => navigate("/dashboard")} variant="ghost" className="mt-4">Back to Dashboard</Button>
+      <DashboardLayout width="narrow">
+        <ErrorState message="We couldn't load this job." onRetry={() => setReloadKey((k) => k + 1)} />
+      </DashboardLayout>
+    );
+  }
+
+  if (state === "private" || !job) {
+    return (
+      <DashboardLayout width="narrow">
+        <EmptyState
+          icon={Lock}
+          title="Only the people involved can rate this job"
+          description="Ratings come from the person who posted a job and the helper they chose."
+          action={
+            <Button asChild variant="outline">
+              <Link to="/dashboard">Back to dashboard</Link>
+            </Button>
+          }
+        />
+      </DashboardLayout>
+    );
+  }
+
+  if (state === "not-complete") {
+    return (
+      <DashboardLayout width="narrow">
+        <EmptyState
+          icon={Clock}
+          title="You can rate once the job is complete"
+          description={`When the job "${job.title}" has been confirmed as done, come back here to share how it went.`}
+          action={
+            <Button asChild variant="outline">
+              <Link to={job.status === "in_progress" ? `/chat/${job.id}` : `/job/${job.id}`}>
+                {job.status === "in_progress" ? "Open chat" : "View job"}
+              </Link>
+            </Button>
+          }
+        />
+      </DashboardLayout>
+    );
+  }
+
+  if (state === "done") {
+    return (
+      <DashboardLayout width="narrow">
+        <div className="animate-fade-up overflow-hidden rounded-[28px] border border-line bg-white text-center shadow-card">
+          <div className="relative isolate h-32 overflow-hidden bg-plum bg-[linear-gradient(135deg,#493568_0%,#302442_100%)]">
+            <Ripples className="absolute left-1/2 top-full -z-10 h-[420px] w-[420px] -translate-x-1/2 -translate-y-1/2 text-lilac/[0.18]" />
+          </div>
+          <span className="relative mx-auto -mt-9 flex h-[72px] w-[72px] items-center justify-center rounded-full bg-white text-plum shadow-raised ring-8 ring-white">
+            <Heart className="h-7 w-7 fill-plum" aria-hidden="true" />
+          </span>
+          <div className="px-6 pb-12 pt-5 sm:px-10">
+            <h1 className="display-3">Thank you</h1>
+            <p className="mx-auto mt-2 max-w-sm text-[15px] leading-relaxed text-mist">
+              Your rating for {name} is saved. Honest feedback helps the whole neighbourhood find people they can trust.
+            </p>
+            <div className="mt-8 flex flex-col justify-center gap-2.5 sm:flex-row">
+              <Button asChild>
+                <Link to="/dashboard">Back to dashboard</Link>
+              </Button>
+              {rated && (
+                <Button asChild variant="outline">
+                  <Link to={`/helpers/${rated.user_id}`}>View {name}'s profile</Link>
+                </Button>
+              )}
+            </div>
+          </div>
         </div>
       </DashboardLayout>
     );
   }
 
+  const shown = hover || stars;
+
   return (
-    <DashboardLayout>
-      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="mx-auto max-w-md">
-        <div className="glass-card overflow-hidden rounded-2xl">
-          {/* Rating hero image */}
-          <div className="relative h-32 w-full overflow-hidden">
-            <img
-              src="https://images.unsplash.com/photo-1531498860502-7c67cf02f657?w=600&h=300&fit=crop&q=80"
-              alt="Rate experience"
-              className="h-full w-full object-cover"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-card via-card/50 to-transparent" />
+    <DashboardLayout width="narrow">
+      <form
+        onSubmit={handleSubmit}
+        className="animate-fade-up overflow-hidden rounded-[28px] border border-line bg-white shadow-card"
+        aria-labelledby="rate-title"
+      >
+        <div className="relative isolate h-32 overflow-hidden bg-plum bg-[linear-gradient(135deg,#493568_0%,#302442_100%)]">
+          <Ripples className="absolute left-1/2 top-full -z-10 h-[420px] w-[420px] -translate-x-1/2 -translate-y-1/2 text-lilac/[0.18]" />
+          <p className="pt-6 text-center text-xs font-semibold uppercase tracking-[0.16em] text-lilac">Job complete</p>
+        </div>
+        <div className="px-6 pb-8 sm:px-10 sm:pb-10">
+          <div className="-mt-10 flex flex-col items-center text-center">
+            <UserAvatar src={rated?.avatar_url} name={rated?.full_name} size="xl" className="ring-8 ring-white" />
+            <div className="mt-3 flex items-center gap-1.5 text-sm text-mist">
+              {rated?.full_name ?? "Your neighbour"}
+              {rated?.is_verified && <VerifiedBadge />}
+            </div>
+            <h1 id="rate-title" className="display-3 mt-3 text-balance">
+              How was it working with <em>{name}</em>?
+            </h1>
+            <p className="mt-2 text-sm text-mist">For “{job.title}”</p>
           </div>
 
-          <div className="px-8 pb-8 -mt-6 relative text-center">
-            <h1 className="mb-2 text-2xl font-bold text-foreground">Rate Your Experience</h1>
-            <p className="mb-6 text-sm text-muted-foreground">{job?.title}</p>
-
-            <div className="mb-6 flex justify-center gap-2">
-              {[1, 2, 3, 4, 5].map(n => (
-                <button
-                  key={n}
-                  onMouseEnter={() => setHoverStars(n)}
-                  onMouseLeave={() => setHoverStars(0)}
-                  onClick={() => setStars(n)}
-                  className="transition-transform hover:scale-110"
-                >
-                  <Star
-                    className={`h-10 w-10 ${
-                      n <= (hoverStars || stars) ? "fill-accent text-accent" : "text-muted-foreground/30"
-                    }`}
+          <fieldset className="mt-8">
+            <legend className="sr-only">Your rating</legend>
+            <div className="flex justify-center gap-1.5" onMouseLeave={() => setHover(0)}>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <label key={n} className="cursor-pointer" onMouseEnter={() => setHover(n)}>
+                  <input
+                    type="radio"
+                    name="stars"
+                    value={n}
+                    checked={stars === n}
+                    onChange={() => setStars(n)}
+                    className="peer sr-only"
                   />
-                </button>
+                  <span className="sr-only">
+                    {n} out of 5 ({STAR_WORDS[n]})
+                  </span>
+                  <span className="flex h-14 w-14 items-center justify-center rounded-2xl transition-[background-color,transform] duration-200 hover:-translate-y-0.5 hover:bg-lavender/60 peer-focus-visible:ring-2 peer-focus-visible:ring-dusty motion-reduce:hover:translate-y-0">
+                    <Star
+                      className={cn("h-9 w-9 transition-colors", n <= shown ? "fill-plum text-plum" : "text-lilac")}
+                      aria-hidden="true"
+                    />
+                  </span>
+                </label>
               ))}
             </div>
+            <p className="mt-3 h-5 text-center text-sm font-medium text-plum" aria-live="polite">
+              {shown ? `${STAR_WORDS[shown]} · ${shown} out of 5` : "Choose a rating"}
+            </p>
+          </fieldset>
 
-            <div className="mb-6 space-y-1.5 text-left">
-              <Label>Written Review (optional)</Label>
-              <Textarea value={review} onChange={e => setReview(e.target.value)} placeholder="Share your experience..." rows={3} maxLength={500} />
+          <div className="mt-8 space-y-2">
+            <div className="flex items-baseline justify-between">
+              <Label htmlFor="review">
+                A few words <span className="font-normal text-mist">(optional)</span>
+              </Label>
+              <span className="text-xs tabular-nums text-mist">
+                {review.length}/{REVIEW_MAX}
+              </span>
             </div>
+            <Textarea
+              id="review"
+              value={review}
+              onChange={(e) => setReview(e.target.value)}
+              placeholder={`What was it like working with ${name}?`}
+              rows={4}
+              maxLength={REVIEW_MAX}
+            />
+            <p className="text-xs text-mist">Ratings and reviews are public on {name}'s profile.</p>
+          </div>
 
-            <Button onClick={handleSubmit} disabled={loading || stars === 0} className="w-full gradient-primary-bg text-primary-foreground">
-              {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Submit Rating
+          <div className="mt-8 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+            <Button asChild variant="quiet">
+              <Link to="/dashboard">Skip for now</Link>
+            </Button>
+            <Button type="submit" size="lg" disabled={stars === 0 || submitting}>
+              {submitting && <Loader2 className="animate-spin" />}
+              Submit rating
             </Button>
           </div>
         </div>
-      </motion.div>
+      </form>
     </DashboardLayout>
   );
 }

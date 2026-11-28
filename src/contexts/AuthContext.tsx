@@ -1,130 +1,162 @@
-import { createContext, useContext, useEffect, useState, useRef, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import type { User, Session } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
+import { SITE } from "@/lib/site";
 
 type AppRole = Database["public"]["Enums"]["app_role"];
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
+export type Mode = "help_seeker" | "helper";
 
 interface AuthContextType {
   user: User | null;
   session: Session | null;
   profile: Profile | null;
+  /** All of the member's roles. Read through RLS, so it only ever reflects the database. */
+  roles: AppRole[];
+  /** First community role, kept for older call sites. */
   role: AppRole | null;
-  mode: "help_seeker" | "helper" | null;
-  setMode: (mode: "help_seeker" | "helper") => void;
+  isAdmin: boolean;
+  /** True until the session has been restored. */
   loading: boolean;
+  /** True until profile and roles have loaded for the signed-in member. */
+  accountLoading: boolean;
+  mode: Mode | null;
+  setMode: (mode: Mode) => void;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
+const MODE_KEY = "ginie_mode";
+
+function readSavedMode(): Mode | null {
+  try {
+    const saved = localStorage.getItem(MODE_KEY);
+    return saved === "help_seeker" || saved === "helper" ? saved : null;
+  } catch {
+    return null;
+  }
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [role, setRole] = useState<AppRole | null>(null);
-  const [mode, setModeState] = useState<"help_seeker" | "helper" | null>(null);
+  const [roles, setRoles] = useState<AppRole[]>([]);
+  const [mode, setModeState] = useState<Mode | null>(null);
   const [loading, setLoading] = useState(true);
+  const [accountLoading, setAccountLoading] = useState(false);
+  const loadedFor = useRef<string | null>(null);
 
-  const fetchProfile = async (userId: string): Promise<boolean> => {
-    const { data } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("user_id", userId)
-      .single();
-    
-    if (data?.is_deleted) {
-      toast.error("Your account has been suspended. To appeal, email avinavnegi7@gmail.com", { duration: 8000 });
-      await supabase.auth.signOut();
-      setProfile(null);
-      setUser(null);
-      setSession(null);
-      setRole(null);
-      setModeState(null);
-      localStorage.removeItem("ginie_mode");
-      return false; // suspended
+  const user = session?.user ?? null;
+
+  const clearAccount = useCallback(() => {
+    setProfile(null);
+    setRoles([]);
+    setModeState(null);
+    loadedFor.current = null;
+    try {
+      localStorage.removeItem(MODE_KEY);
+    } catch {
+      /* ignore */
     }
-    
-    setProfile(data);
-    return true; // active
-  };
+  }, []);
 
-  const fetchRole = async (userId: string) => {
-    const { data } = await supabase
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", userId)
-      .single();
-    setRole(data?.role ?? null);
-  };
+  const loadAccount = useCallback(
+    async (userId: string) => {
+      setAccountLoading(true);
+      const [{ data: profileRow }, { data: roleRows }] = await Promise.all([
+        supabase.from("profiles").select("*").eq("user_id", userId).maybeSingle(),
+        supabase.from("user_roles").select("role").eq("user_id", userId),
+      ]);
 
-  const refreshProfile = async () => {
-    if (user) {
-      await fetchProfile(user.id);
-    }
-  };
+      // Suspension and deletion are enforced by the database; this explains them and ends the session.
+      if (profileRow?.deleted_at) {
+        toast("This account has been deleted.", { duration: 6000 });
+        await supabase.auth.signOut();
+        clearAccount();
+        setAccountLoading(false);
+        return;
+      }
+      if (profileRow?.is_deleted) {
+        toast.error(`Your account has been suspended. To appeal, email ${SITE.contactEmail}`, { duration: 8000 });
+        await supabase.auth.signOut();
+        clearAccount();
+        setAccountLoading(false);
+        return;
+      }
 
-  const setMode = (m: "help_seeker" | "helper") => {
+      setProfile(profileRow ?? null);
+      setRoles((roleRows ?? []).map((r) => r.role));
+      setAccountLoading(false);
+    },
+    [clearAccount],
+  );
+
+  const refreshProfile = useCallback(async () => {
+    if (user) await loadAccount(user.id);
+  }, [user, loadAccount]);
+
+  const setMode = useCallback((m: Mode) => {
     setModeState(m);
-    localStorage.setItem("ginie_mode", m);
-  };
+    try {
+      localStorage.setItem(MODE_KEY, m);
+    } catch {
+      /* ignore */
+    }
+  }, []);
 
   useEffect(() => {
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (_event, session) => {
-        setSession(session);
-        setUser(session?.user ?? null);
+    // onAuthStateChange emits INITIAL_SESSION first, so this is the single source of truth.
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+      const nextUser = nextSession?.user ?? null;
 
-      if (session?.user) {
-          // Restore mode synchronously BEFORE loading becomes false
-          const savedMode = localStorage.getItem("ginie_mode") as "help_seeker" | "helper" | null;
-          if (savedMode) setModeState(savedMode);
-          // Fetch profile/role in background (non-blocking)
-          setTimeout(async () => {
-            await fetchProfile(session.user.id);
-            await fetchRole(session.user.id);
-          }, 0);
-        } else {
-          setProfile(null);
-          setRole(null);
-          setModeState(null);
-          localStorage.removeItem("ginie_mode");
+      if (nextUser) {
+        setModeState((current) => current ?? readSavedMode());
+        if (loadedFor.current !== nextUser.id) {
+          loadedFor.current = nextUser.id;
+          setAccountLoading(true);
+          // Defer Supabase calls out of the auth callback (avoids a known client deadlock).
+          setTimeout(() => void loadAccount(nextUser.id), 0);
         }
-        setLoading(false);
-      }
-    );
-
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-      if (session?.user) {
-        fetchProfile(session.user.id);
-        fetchRole(session.user.id);
-        const savedMode = localStorage.getItem("ginie_mode") as "help_seeker" | "helper" | null;
-        if (savedMode) setModeState(savedMode);
+      } else {
+        clearAccount();
       }
       setLoading(false);
     });
 
     return () => subscription.unsubscribe();
-  }, []);
+  }, [loadAccount, clearAccount]);
 
-  const signOut = async () => {
+  const signOut = useCallback(async () => {
     await supabase.auth.signOut();
-    setModeState(null);
-    localStorage.removeItem("ginie_mode");
-  };
+    clearAccount();
+  }, [clearAccount]);
 
-  return (
-    <AuthContext.Provider value={{ user, session, profile, role, mode, setMode, loading, signOut, refreshProfile }}>
-      {children}
-    </AuthContext.Provider>
+  const value = useMemo<AuthContextType>(
+    () => ({
+      user,
+      session,
+      profile,
+      roles,
+      role: roles.find((r) => r !== "admin") ?? roles[0] ?? null,
+      isAdmin: roles.includes("admin"),
+      loading,
+      accountLoading,
+      mode,
+      setMode,
+      signOut,
+      refreshProfile,
+    }),
+    [user, session, profile, roles, loading, accountLoading, mode, setMode, signOut, refreshProfile],
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useAuth() {
   const context = useContext(AuthContext);
   if (!context) throw new Error("useAuth must be used within AuthProvider");

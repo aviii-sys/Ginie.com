@@ -1,75 +1,80 @@
 @tailwind base;
-
-/* Leaflet map styling overrides */
-.leaflet-container {
-  font-family: inherit;
-  z-index: 0;
-}
-.leaflet-popup-content-wrapper {
-  border-radius: 12px;
-  box-shadow: 0 4px 16px rgba(0,0,0,0.1);
-}
-.leaflet-popup-content {
-  margin: 12px 16px;
-}
 @tailwind components;
 @tailwind utilities;
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Playfair+Display:wght@700;800;900&display=swap');
-
+/*
+ * Ginie design tokens — the purple edition.
+ *
+ *   canvas   #F7F5FA  page background (65–70% of the surface)
+ *   white    #FFFFFF  cards, sheets, inputs (20–25%)
+ *   plum     #493568  primary actions, selected nav, brand emphasis
+ *   ink      #302442  headings
+ *   lavender #EAE3F3  soft fills, groupings, hover
+ *   lilac    #D5C8E5  accents, focus, decorative strokes
+ *   dusty    #8B78A8  secondary accents, icons
+ *   mist     #746A7D  secondary text
+ *   line     #EAE5EF  borders
+ *
+ * No green, lime, cyan, neon or electric purple anywhere. Errors use a muted
+ * wine (#A23B4F) that sits inside the palette.
+ */
 @layer base {
   :root {
-    --background: 240 20% 98%;
-    --foreground: 230 25% 15%;
+    --canvas: 264 33% 97%;
+    --plum: 264 32% 31%;
+    --plum-deep: 264 30% 25%;
+    --ink: 264 29% 20%;
+    --lavender: 266 40% 92%;
+    --lilac: 267 36% 84%;
+    --dusty: 264 22% 56%;
+    --mist: 272 8% 45%;
+    --line: 270 24% 92%;
+    --wine: 348 47% 43%;
+
+    --background: var(--canvas);
+    --foreground: var(--ink);
 
     --card: 0 0% 100%;
-    --card-foreground: 230 25% 15%;
-
+    --card-foreground: var(--ink);
     --popover: 0 0% 100%;
-    --popover-foreground: 230 25% 15%;
+    --popover-foreground: var(--ink);
 
-    --primary: 245 80% 62%;
+    --primary: var(--plum);
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 240 15% 95%;
-    --secondary-foreground: 230 25% 25%;
+    --secondary: var(--lavender);
+    --secondary-foreground: var(--plum);
 
-    --muted: 240 10% 93%;
-    --muted-foreground: 230 10% 45%;
+    --muted: 266 33% 95%;
+    --muted-foreground: var(--mist);
 
-    --accent: 42 90% 55%;
-    --accent-foreground: 230 25% 12%;
+    --accent: var(--lavender);
+    --accent-foreground: var(--plum);
 
-    --destructive: 0 72% 51%;
+    --destructive: var(--wine);
     --destructive-foreground: 0 0% 100%;
 
-    --border: 240 10% 90%;
-    --input: 240 10% 90%;
-    --ring: 245 80% 62%;
+    --border: var(--line);
+    --input: 268 26% 87%;
+    --ring: var(--dusty);
 
     --radius: 0.75rem;
 
     --sidebar-background: 0 0% 100%;
-    --sidebar-foreground: 230 25% 25%;
-    --sidebar-primary: 245 80% 62%;
+    --sidebar-foreground: var(--ink);
+    --sidebar-primary: var(--plum);
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 240 15% 96%;
-    --sidebar-accent-foreground: 230 25% 25%;
-    --sidebar-border: 240 10% 90%;
-    --sidebar-ring: 245 80% 62%;
+    --sidebar-accent: var(--lavender);
+    --sidebar-accent-foreground: var(--plum);
+    --sidebar-border: var(--line);
+    --sidebar-ring: var(--dusty);
 
-    /* Custom tokens */
-    --gradient-primary: linear-gradient(135deg, hsl(245 80% 62%), hsl(260 70% 55%));
-    --gradient-hero: linear-gradient(135deg, hsl(240 20% 98%), hsl(245 30% 95%), hsl(240 20% 98%));
-    --gradient-gold: linear-gradient(135deg, hsl(42 90% 55%), hsl(35 85% 50%));
-    --gradient-card: linear-gradient(145deg, hsl(0 0% 100%), hsl(240 15% 98%));
-    --glass-bg: hsl(0 0% 100% / 0.85);
-    --glass-border: hsl(240 10% 88%);
-    --shadow-soft: 0 1px 3px hsl(230 25% 15% / 0.06), 0 4px 12px hsl(230 25% 15% / 0.04);
-    --shadow-card: 0 2px 8px hsl(230 25% 15% / 0.06), 0 8px 24px hsl(230 25% 15% / 0.04);
-    --shadow-elevated: 0 4px 16px hsl(230 25% 15% / 0.08), 0 12px 32px hsl(230 25% 15% / 0.06);
-    --shadow-glow: 0 0 40px hsl(245 80% 62% / 0.1);
-    --shadow-gold: 0 0 30px hsl(42 90% 55% / 0.15);
+    /* Restrained elevation: hairline + soft ambient, tinted with ink. */
+    --shadow-soft: 0 1px 2px hsl(264 29% 20% / 0.04), 0 2px 8px hsl(264 29% 20% / 0.03);
+    --shadow-card: 0 1px 2px hsl(264 29% 20% / 0.04), 0 8px 24px -12px hsl(264 29% 20% / 0.10);
+    --shadow-raised: 0 2px 4px hsl(264 29% 20% / 0.05), 0 16px 40px -16px hsl(264 29% 20% / 0.18);
+    /* Photographs sit a little deeper on the page. */
+    --shadow-photo: 0 1px 2px hsl(264 29% 20% / 0.06), 0 24px 48px -24px hsl(264 29% 20% / 0.32);
   }
 }
 
@@ -78,56 +83,197 @@
     @apply border-border;
   }
 
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+
   body {
     @apply bg-background text-foreground font-body antialiased;
+    font-feature-settings: "cv11", "ss01";
   }
 
   h1, h2, h3, h4, h5, h6 {
-    @apply font-display;
+    @apply font-display text-ink;
+    letter-spacing: -0.015em;
+  }
+
+  ::selection {
+    background: hsl(var(--lilac));
+    color: hsl(var(--ink));
+  }
+
+  :focus-visible {
+    outline: 2px solid hsl(var(--dusty));
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
 
 @layer components {
+  /* A calm white surface. Used by cards, panels and forms. */
+  .surface {
+    background: hsl(0 0% 100%);
+    border: 1px solid hsl(var(--line));
+    box-shadow: var(--shadow-soft);
+  }
+
+  /* Legacy class names kept so older markup inherits the new identity. */
   .glass-card {
     background: hsl(0 0% 100%);
-    border: 1px solid hsl(240 10% 90%);
-    box-shadow: var(--shadow-card);
-  }
-
-  .gradient-text {
-    @apply bg-clip-text text-transparent;
-    background-image: linear-gradient(135deg, hsl(245 80% 58%), hsl(260 70% 50%));
-  }
-
-  .brand-name {
-    font-family: 'Playfair Display', serif;
-    font-weight: 800;
-    letter-spacing: 0.15em;
-    @apply bg-clip-text text-transparent;
-    background-image: linear-gradient(135deg, hsl(260 70% 45%), hsl(245 80% 58%), hsl(280 60% 55%));
+    border: 1px solid hsl(var(--line));
+    box-shadow: var(--shadow-soft);
   }
 
   .gradient-primary-bg {
-    background-image: var(--gradient-primary);
+    background: hsl(var(--plum));
+    color: hsl(0 0% 100%);
+  }
+  .gradient-primary-bg:hover {
+    background: hsl(var(--plum-deep));
   }
 
-  .gradient-gold-bg {
-    background-image: var(--gradient-gold);
+  .gradient-text {
+    color: hsl(var(--plum));
   }
 
-  .glow-purple {
-    box-shadow: var(--shadow-glow);
-  }
-
-  .glow-gold {
-    box-shadow: var(--shadow-gold);
+  .brand-name {
+    @apply font-display font-bold text-ink;
+    letter-spacing: -0.03em;
   }
 
   .card-hover {
-    @apply transition-all duration-200;
+    @apply transition-[box-shadow,transform,border-color] duration-200 ease-out;
   }
   .card-hover:hover {
-    box-shadow: var(--shadow-elevated);
-    transform: translateY(-2px);
+    box-shadow: var(--shadow-card);
+    border-color: hsl(var(--lilac));
+    transform: translateY(-1px);
   }
+
+  .eyebrow {
+    @apply text-xs font-semibold uppercase tracking-[0.14em] text-plum;
+  }
+
+  .page-container {
+    @apply mx-auto w-full max-w-6xl px-4 sm:px-6;
+  }
+
+  /* A wider frame for editorial, photo-led sections. */
+  .page-wide {
+    @apply mx-auto w-full max-w-[1320px] px-4 sm:px-6;
+  }
+
+  /*
+   * Editorial display type (Fraunces). Used for page and section headlines on
+   * public pages; interface headings stay in DM Sans.
+   */
+  .display-1 {
+    @apply font-serif text-[42px] font-normal leading-[1.02] sm:text-[60px] lg:text-[76px];
+    letter-spacing: -0.02em;
+    font-variation-settings: "opsz" 144;
+  }
+  .display-2 {
+    @apply font-serif text-[32px] font-normal leading-[1.08] sm:text-[42px] lg:text-[48px];
+    letter-spacing: -0.012em;
+    font-variation-settings: "opsz" 120;
+  }
+  .display-3 {
+    @apply font-serif text-[26px] font-normal leading-[1.15] sm:text-[30px];
+    letter-spacing: -0.005em;
+    font-variation-settings: "opsz" 72;
+  }
+  .display-1 em,
+  .display-2 em,
+  .display-3 em {
+    @apply font-serif italic;
+    color: hsl(var(--plum));
+  }
+
+  /* Lead paragraph under a display headline. */
+  .lede {
+    @apply text-pretty text-[17px] leading-relaxed text-mist sm:text-lg;
+  }
+
+  /* Photo label pill on dark imagery. */
+  .photo-pill {
+    @apply inline-flex items-center gap-1.5 rounded-full bg-white/90 px-3 py-1 text-xs font-medium text-ink shadow-soft backdrop-blur;
+  }
+
+  /* Scrim so white text stays readable over any photo. */
+  .scrim-bottom {
+    background: linear-gradient(to top, hsl(264 29% 12% / 0.82) 0%, hsl(264 29% 12% / 0.45) 38%, hsl(264 29% 12% / 0) 70%);
+  }
+  .scrim-left {
+    background: linear-gradient(to right, hsl(264 29% 12% / 0.78) 0%, hsl(264 29% 12% / 0.5) 40%, hsl(264 29% 12% / 0) 75%);
+  }
+
+  /* Hide scrollbars on horizontal carousels while keeping them scrollable. */
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+  .text-pretty {
+    text-wrap: pretty;
+  }
+  .safe-area-bottom {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+/* Leaflet, restyled to match. */
+.leaflet-container {
+  font-family: inherit;
+  z-index: 0;
+  background: hsl(var(--lavender));
+}
+/* Calm the map: OpenStreetMap's greens and blues would fight the palette. */
+.leaflet-tile-pane {
+  filter: grayscale(1) sepia(0.12) hue-rotate(220deg) saturate(0.6) brightness(1.04) contrast(0.92);
+}
+.leaflet-popup-content-wrapper {
+  border-radius: 12px;
+  border: 1px solid hsl(var(--line));
+  box-shadow: var(--shadow-card);
+}
+.leaflet-popup-content {
+  margin: 12px 14px;
+  font-size: 13px;
+  color: hsl(var(--ink));
+}
+.leaflet-control-zoom a {
+  color: hsl(var(--plum)) !important;
+}
+.leaflet-control-attribution {
+  font-size: 10px;
+}
+.leaflet-control-attribution a {
+  color: hsl(var(--plum));
+}
+
+/*
+ * Accessibility: secondary text (#746A7D) passes WCAG AA on white and on the
+ * canvas, but lands just under 4.5:1 on lavender tints. On those surfaces it
+ * darkens slightly. Matches real background classes only, not hover: variants.
+ */
+:is([class~="bg-lavender"], [class*=" bg-lavender/"], [class^="bg-lavender/"], [class~="bg-muted"], [class*=" bg-muted/"])
+  :is(.text-mist, .text-muted-foreground),
+:is([class~="bg-lavender"], [class*=" bg-lavender/"], [class^="bg-lavender/"], [class~="bg-muted"]):is(.text-mist, .text-muted-foreground) {
+  color: hsl(var(--ink) / 0.74);
 }

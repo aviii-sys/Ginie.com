@@ -1,83 +1,90 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { AlertCircle, Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import AuthFrame from "@/components/ginie/content/AuthFrame";
+import { DEFAULT_AFTER_LOGIN, takeRememberedRedirect } from "@/lib/auth-redirect";
+import { usePageTitle } from "@/hooks/usePageTitle";
 
+/** Landing page for email confirmation links. Signs the member in and sends them where they were going. */
 export default function AuthCallback() {
+  usePageTitle("Confirming your account");
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const handleCallback = async () => {
-      try {
-        // Check for error in URL hash (e.g., expired link)
-        const hashParams = new URLSearchParams(window.location.hash.substring(1));
-        const errorDescription = hashParams.get("error_description");
-        if (errorDescription) {
-          setError(errorDescription);
-          setTimeout(() => navigate("/"), 3000);
-          return;
-        }
+    let cancelled = false;
+    let unsubscribe: (() => void) | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
-        // Check for code-based flow (PKCE)
-        const url = new URL(window.location.href);
-        const code = url.searchParams.get("code");
-
-        if (code) {
-          const { error } = await supabase.auth.exchangeCodeForSession(code);
-          if (error) {
-            setError(error.message);
-            setTimeout(() => navigate("/"), 3000);
-            return;
-          }
-        }
-
-        // For implicit/hash flow, Supabase client auto-detects tokens in hash
-        // Wait for session to be established
-        const { data: { session } } = await supabase.auth.getSession();
-
-        if (session) {
-          navigate("/mode-select", { replace: true });
-        } else {
-          // Session might take a moment via onAuthStateChange
-          const { data: { subscription } } = supabase.auth.onAuthStateChange(
-            (_event, session) => {
-              if (session) {
-                subscription.unsubscribe();
-                navigate("/mode-select", { replace: true });
-              }
-            }
-          );
-
-          // Timeout fallback — redirect to login
-          setTimeout(() => {
-            subscription.unsubscribe();
-            navigate("/", { replace: true });
-          }, 5000);
-        }
-      } catch (err) {
-        console.error("Auth callback error:", err);
-        setError("Authentication failed. Redirecting to login...");
-        setTimeout(() => navigate("/"), 3000);
-      }
+    const finish = () => {
+      if (cancelled) return;
+      navigate(takeRememberedRedirect() ?? DEFAULT_AFTER_LOGIN, { replace: true });
     };
 
-    handleCallback();
+    const run = async () => {
+      const hash = new URLSearchParams(window.location.hash.slice(1));
+      const linkError = hash.get("error_description") ?? new URLSearchParams(window.location.search).get("error_description");
+      if (linkError) {
+        setError(linkError);
+        return;
+      }
+
+      const code = new URLSearchParams(window.location.search).get("code");
+      if (code) {
+        const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+        if (exchangeError) {
+          setError(exchangeError.message);
+          return;
+        }
+      }
+
+      const { data } = await supabase.auth.getSession();
+      if (data.session) return finish();
+
+      const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+        if (session) finish();
+      });
+      unsubscribe = () => sub.subscription.unsubscribe();
+      timer = setTimeout(() => !cancelled && setError("This link has expired or was already used."), 8000);
+    };
+
+    run().catch(() => setError("We couldn't confirm your account."));
+
+    return () => {
+      cancelled = true;
+      unsubscribe?.();
+      if (timer) clearTimeout(timer);
+    };
   }, [navigate]);
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-background gap-4">
-      {error ? (
-        <>
-          <p className="text-destructive text-sm">{error}</p>
-          <p className="text-muted-foreground text-xs">Redirecting to login...</p>
-        </>
-      ) : (
-        <>
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-          <p className="text-muted-foreground text-sm">Verifying your account...</p>
-        </>
-      )}
-    </div>
+    <AuthFrame photo="garden-friends" line={<>Good neighbours make life <em>easier.</em></>}>
+      <div className="animate-fade-up">
+        {error ? (
+          <>
+            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-wine/10 text-wine">
+              <AlertCircle className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <h1 className="mt-6 font-serif text-[34px] leading-[1.1] tracking-[-0.01em] text-ink sm:text-[40px]">We couldn't confirm that link</h1>
+            <p role="alert" className="mt-3 text-[15px] leading-relaxed text-wine">{error}</p>
+            <Button asChild size="lg" variant="outline" className="mt-7">
+              <Link to="/auth?mode=login">Go to log in</Link>
+            </Button>
+          </>
+        ) : (
+          <>
+            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-lavender text-plum">
+              <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+            </span>
+            <h1 className="mt-6 font-serif text-[34px] leading-[1.1] tracking-[-0.01em] text-ink sm:text-[40px]">Confirming your account</h1>
+            <p className="mt-3 text-[15px] leading-relaxed text-mist" role="status">
+              One moment. We'll take you straight back to where you were.
+            </p>
+          </>
+        )}
+      </div>
+    </AuthFrame>
   );
 }

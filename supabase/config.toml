@@ -1,1 +1,69 @@
-project_id = "hakriowgjnqxhjsuqhuo"
+# Supabase project configuration, kept in the repo so auth settings are
+# reviewed like code. Apply to the hosted project with:
+#   npx supabase@2.58.5 config push --project-ref <ref>
+# (it shows a diff and asks before changing anything).
+
+project_id = "aeftrgczihbiovthntwu"
+
+[auth]
+# The production URL. Email confirmation and password-reset links point here.
+site_url = "https://ginie-7pqlihen2-aviii-sys-projects.vercel.app"
+# Every place an auth email may send people back to: each host (Vercel, Render),
+# previews, and local development.
+additional_redirect_urls = [
+  # Vercel previews for this team only (no one else can deploy under this scope).
+  "https://ginie-*-aviii-sys-projects.vercel.app/**",
+  # Production: add the exact domain here once it's assigned (never a domain we don't own).
+  "http://localhost:8080/auth/callback",
+  "http://localhost:8080/reset-password",
+]
+enable_signup = true
+enable_anonymous_sign_ins = false
+minimum_password_length = 8
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+refresh_token_reuse_interval = 10
+
+[auth.email]
+enable_signup = true
+# People must confirm their email before they can sign in.
+enable_confirmations = true
+double_confirm_changes = true
+secure_password_change = true
+max_frequency = "1m0s"
+# Keep Supabase's stronger default for email codes.
+otp_length = 8
+
+# Authenticator-app two-factor login stays available (Supabase's default for this project).
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
+# Branded auth emails. Supabase only allows custom templates with your own
+# SMTP sender on the free plan, so uncomment these together with the
+# [auth.email.smtp] block below once Resend is set up.
+# [auth.email.template.confirmation]
+# subject = "Confirm your email for Ginie"
+# content_path = "./supabase/templates/confirmation.html"
+#
+# [auth.email.template.recovery]
+# subject = "Reset your Ginie password"
+# content_path = "./supabase/templates/recovery.html"
+
+# Sign-up and password-reset emails through Resend SMTP. Supabase's built-in
+# sender only reaches members of your Supabase organisation.
+# Uncomment ONLY after your sending domain shows "Verified" in Resend, then:
+#   export RESEND_SMTP_KEY=<a Resend API key>   (never commit it)
+#   npx --yes supabase@2.58.5 config push --project-ref <ref>
+# [auth.email.smtp]
+# enabled = true
+# host = "smtp.resend.com"
+# port = 465
+# user = "resend"
+# pass = "env(RESEND_SMTP_KEY)"
+# admin_email = "no-reply@YOUR-DOMAIN"
+# sender_name = "Ginie"
+#
+# With custom SMTP, raise the auth email rate limit (emails per hour):
+# [auth.rate_limit]
+# email_sent = 30

@@ -16,7 +16,8 @@ Ginie makes it easy to get things done by matching **help seekers** with **local
 
 ## Key Features
 
-- 🗺️ **Interactive Map** – Find available helpers near you on a live map
+- 👀 **Open to explore** – Browse jobs, helpers and ratings without an account; sign in only to take part
+- 🗺️ **Interactive Map** – Find jobs and helpers nearby; locations are only ever shown to about 1 km
 - 💬 **In-App Chat** – Communicate directly with helpers, share images and delivery proofs
 - ⭐ **Ratings & Reviews** – Build trust through community feedback
 - 🪙 **Credit System** – Earn credits by helping others, spend them when you need help
@@ -27,7 +28,9 @@ Ginie makes it easy to get things done by matching **help seekers** with **local
 ## Tech Stack
 
 - **Frontend**: React, TypeScript, Vite, Tailwind CSS, shadcn/ui
-- **Backend**: Lovable Cloud (database, auth, edge functions, file storage)
+- **Backend**: Supabase (Postgres with row-level security, Auth, Realtime, Storage, Edge Functions)
+- **Hosting**: Vercel (website)
+- **Email**: Resend: sign-up and password emails through Supabase Auth SMTP; notification emails from the `ginie-notifier` service on Render (`services/notifier`, `render.yaml`)
 - **Maps**: Leaflet + OpenStreetMap
 - **Animations**: Framer Motion
 
@@ -46,6 +49,37 @@ npm install
 # Start the dev server
 npm run dev
 ```
+
+## Scripts
+
+```sh
+npm run dev        # start the dev server
+npm run build      # production build
+npm run typecheck  # TypeScript
+npm run lint       # ESLint
+npm test           # UI tests (guest access, sign-in prompts, redirect safety)
+npm run test:db    # database security tests against a throwaway local Postgres (needs PostgreSQL 15+)
+```
+
+## Security
+
+Credits, roles, verification and job state can only change through database
+functions that check who is calling; guests read through two public views.
+See [docs/SECURITY.md](docs/SECURITY.md) for the model, the deployment runbook
+(including one-off clean-up steps) and known limits.
+
+## Design
+
+[docs/DESIGN.md](docs/DESIGN.md) covers the palette, type, motion and the
+photography rules. Library photos are illustrative and credited at `/credits`,
+and they never appear on a job card. It also explains how to add a photo or
+rename a category safely.
+
+## Production readiness
+
+[docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md) tracks what's done
+and what still needs the project owner (hosting, Supabase settings, legal review)
+before launch. Copy `.env.example` to `.env` to get started locally.
 
 ## License
 

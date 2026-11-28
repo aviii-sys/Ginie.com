@@ -169,6 +169,6 @@ flowchart TB
 | **State**   | TanStack Query, React Hook Form, AuthContext |
 | **Backend** | Supabase (Auth, PostgreSQL, Realtime, Storage) |
 | **Assets**  | CDN / R2 (images, OG) |
-| **Dev**     | ESLint, Vitest, Lovable |
+| **Dev**     | ESLint, Vitest, GitHub Actions; hosted on Vercel |
 
 To view Mermaid diagrams: use VS Code (with a Mermaid extension), GitHub, or [mermaid.live](https://mermaid.live).

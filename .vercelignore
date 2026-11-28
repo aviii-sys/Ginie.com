@@ -1,0 +1,22 @@
+# Upload only what the website build needs. Secrets never leave this machine:
+# Vercel gets its VITE_* settings from the project's environment variables.
+# A leading "/" anchors a pattern to the project root (unanchored "supabase/"
+# would also match src/integrations/supabase/, which the app needs).
+.env
+.env.*
+!.env.example
+*.local
+
+# Not part of the website build
+/supabase/
+/services/
+/scripts/
+/docs/
+/bin/
+/.github/
+/dist/
+/coverage/
+/src/test/
+/vitest.config.ts
+/vitest.db.config.ts
+node_modules/

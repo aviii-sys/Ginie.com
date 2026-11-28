@@ -1,90 +1,117 @@
-import { useNavigate } from "react-router-dom";
-import { useAuth } from "@/contexts/AuthContext";
-import { motion } from "framer-motion";
-import { HandHelping, Search, LogOut } from "lucide-react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { ArrowRight, Check, HandHeart, LogOut, Search } from "lucide-react";
+import { useAuth, type Mode } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
+import Logo from "@/components/ginie/Logo";
+import Photo from "@/components/ginie/Photo";
+import type { PhotoSlug } from "@/lib/photos";
+import { safeRedirect } from "@/lib/auth-redirect";
+import { cn } from "@/lib/utils";
+import { usePageTitle } from "@/hooks/usePageTitle";
+
+const OPTIONS: { mode: Mode; icon: typeof Search; title: string; body: string; photo: PhotoSlug }[] = [
+  {
+    mode: "help_seeker",
+    icon: Search,
+    photo: "moving-boxes",
+    title: "I need a hand",
+    body: "Post a request, hear from people nearby, and choose someone you trust.",
+  },
+  {
+    mode: "helper",
+    icon: HandHeart,
+    photo: "tablet-help",
+    title: "I'd like to help",
+    body: "Find requests in your neighbourhood and earn community credits for your time.",
+  },
+];
 
 export default function ModeSelect() {
-  const { setMode, signOut, profile } = useAuth();
+  usePageTitle("Welcome");
+  const { setMode, signOut, profile, mode: currentMode } = useAuth();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const destination = safeRedirect(params.get("redirect"));
+  const givenName = profile?.full_name?.trim().split(/\s+/)[0];
 
-  const handleSelect = (mode: "help_seeker" | "helper") => {
+  const choose = (mode: Mode) => {
     setMode(mode);
-    navigate("/dashboard");
+    navigate(destination, { replace: true });
+  };
+
+  const handleSignOut = async () => {
+    await signOut();
+    navigate("/", { replace: true });
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center p-4" style={{ background: "var(--gradient-hero)" }}>
-      <div className="absolute right-4 top-4">
-        <Button variant="ghost" size="sm" onClick={signOut} className="text-muted-foreground hover:text-foreground">
-          <LogOut className="mr-2 h-4 w-4" /> Sign out
+    <div className="flex min-h-screen flex-col bg-canvas">
+      <header className="page-wide flex h-16 items-center justify-between">
+        <Link to="/" aria-label="Ginie home" className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dusty">
+          <Logo />
+        </Link>
+        <Button variant="quiet" onClick={handleSignOut}>
+          <LogOut aria-hidden="true" /> Sign out
         </Button>
-      </div>
+      </header>
 
-      <motion.div
-        initial={{ opacity: 0, y: -20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="mb-10 text-center"
-      >
-        <img src="/assets/logo.png" alt="GINIE" className="mx-auto mb-4 h-14 w-14 object-contain" />
-        <h1 className="brand-name mb-2 text-4xl md:text-5xl">
-          GINIE
-        </h1>
-        <p className="text-base text-foreground mb-1">
-          Welcome{profile?.full_name ? `, ${profile.full_name}` : ""}!
-        </p>
-        <p className="text-lg text-muted-foreground">How would you like to continue today?</p>
-      </motion.div>
+      <main className="flex flex-1 items-center justify-center px-4 pb-16 pt-6 sm:px-6">
+        <div className="w-full max-w-5xl animate-fade-up">
+          <div className="text-center">
+            <p className="eyebrow">Welcome{givenName ? `, ${givenName}` : ""}</p>
+            <h1 className="display-2 mx-auto mt-4 max-w-2xl text-balance">
+              How would you like to use Ginie <em>today?</em>
+            </h1>
+            <p className="lede mx-auto mt-4 max-w-md">You can do both, and switch any time from your dashboard.</p>
+          </div>
 
-      <div className="grid w-full max-w-3xl grid-cols-1 gap-6 md:grid-cols-2">
-        {[
-          {
-            mode: "help_seeker" as const,
-            icon: Search,
-            title: "I Want Help",
-            description: "Find skilled helpers for your tasks and projects",
-            imageUrl: "https://images.unsplash.com/photo-1521791136064-7986c2920216?w=600&h=400&fit=crop&q=80",
-          },
-          {
-            mode: "helper" as const,
-            icon: HandHelping,
-            title: "I Want to Help",
-            description: "Offer your skills and earn credits helping others",
-            imageUrl: "https://images.unsplash.com/photo-1600880292203-757bb62b4baf?w=600&h=400&fit=crop&q=80",
-          },
-        ].map((card, i) => (
-          <motion.button
-            key={card.mode}
-            initial={{ opacity: 0, y: 30 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.2 + i * 0.15 }}
-            whileHover={{ scale: 1.02, y: -4 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={() => handleSelect(card.mode)}
-            className="group relative overflow-hidden rounded-2xl shadow-md transition-shadow hover:shadow-xl"
-          >
-            {/* Photo */}
-            <div className="relative h-48 w-full overflow-hidden">
-              <img
-                src={card.imageUrl}
-                alt={card.title}
-                className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
-                loading="lazy"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
-              <div className="absolute bottom-0 left-0 right-0 p-6 text-left">
-                <div className="mb-2 flex items-center gap-2">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/20 backdrop-blur-sm">
-                    <card.icon className="h-5 w-5 text-white" />
+          <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:gap-6">
+            {OPTIONS.map((o) => {
+              const isCurrent = currentMode === o.mode;
+              return (
+                <button
+                  key={o.mode}
+                  type="button"
+                  onClick={() => choose(o.mode)}
+                  aria-describedby={`${o.mode}-body`}
+                  className={cn(
+                    "group flex flex-col overflow-hidden rounded-[24px] border bg-white text-left shadow-soft transition-[border-color,box-shadow,transform] duration-300 ease-out hover:-translate-y-0.5 hover:shadow-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dusty focus-visible:ring-offset-2 motion-reduce:hover:translate-y-0",
+                    isCurrent ? "border-plum ring-1 ring-plum" : "border-line hover:border-lilac",
+                  )}
+                >
+                  {/* Buttons don't stretch their children, so the frame needs an explicit width. */}
+                  <div className="relative w-full">
+                    <Photo slug={o.photo} decorative zoom sizes="(min-width: 1024px) 490px, (min-width: 640px) 50vw, 100vw" className="aspect-[16/10] w-full" />
+                    <span className="absolute left-4 top-4 flex h-11 w-11 items-center justify-center rounded-full bg-white/90 text-plum shadow-soft backdrop-blur">
+                      <o.icon className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    {isCurrent && (
+                      <span className="photo-pill absolute right-4 top-4">
+                        <Check className="h-3.5 w-3.5 text-plum" aria-hidden="true" /> Current
+                      </span>
+                    )}
                   </div>
-                  <h2 className="text-xl font-bold text-white">{card.title}</h2>
-                </div>
-                <p className="text-sm text-white/80">{card.description}</p>
-              </div>
-            </div>
-          </motion.button>
-        ))}
-      </div>
+                  <div className="flex w-full flex-1 flex-col p-6 sm:p-7">
+                    <h2 className="display-3">{o.title}</h2>
+                    <p id={`${o.mode}-body`} className="mt-2 text-[15px] leading-relaxed text-mist">
+                      {o.body}
+                    </p>
+                    <span className="mt-6 inline-flex items-center gap-1.5 text-sm font-medium text-plum">
+                      Continue <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-6 text-center text-xs text-mist">
+            Photos are illustrative.{" "}
+            <Link to="/credits" className="underline underline-offset-2 hover:text-plum">
+              Photo credits
+            </Link>
+          </p>
+        </div>
+      </main>
     </div>
   );
 }

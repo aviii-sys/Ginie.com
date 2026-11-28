@@ -1,22 +1,27 @@
 import { BadgeCheck } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 
 interface VerifiedBadgeProps {
   size?: "sm" | "md";
+  /** "light" for dark surfaces. */
+  tone?: "default" | "light";
+  className?: string;
 }
 
-export default function VerifiedBadge({ size = "sm" }: VerifiedBadgeProps) {
-  const iconSize = size === "sm" ? "h-4 w-4" : "h-5 w-5";
-
+export default function VerifiedBadge({ size = "sm", tone = "default", className }: VerifiedBadgeProps) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span className="inline-flex items-center gap-0.5 text-primary">
-          <BadgeCheck className={`${iconSize} fill-primary text-primary-foreground`} />
+        <span className={cn("inline-flex items-center", className)} role="img" tabIndex={0} aria-label="Identity verified">
+          <BadgeCheck
+            className={cn(size === "sm" ? "h-4 w-4" : "h-5 w-5", tone === "light" ? "fill-white text-plum" : "fill-plum text-white")}
+            aria-hidden="true"
+          />
         </span>
       </TooltipTrigger>
       <TooltipContent>
-        <p className="text-xs">Aadhaar Verified Helper</p>
+        <p className="text-xs">Identity verified by Ginie</p>
       </TooltipContent>
     </Tooltip>
   );

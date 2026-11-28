@@ -1,5 +1,9 @@
+import { useEffect, useState } from "react";
+import { Flag, ImageOff } from "lucide-react";
 import type { Database } from "@/integrations/supabase/types";
-import { motion } from "framer-motion";
+import { resolveChatImage } from "@/lib/storage";
+import ReportDialog from "@/components/ginie/ReportDialog";
+import { cn } from "@/lib/utils";
 
 type Message = Database["public"]["Tables"]["messages"]["Row"];
 
@@ -8,37 +12,87 @@ interface ChatBubbleProps {
   isMe: boolean;
 }
 
+/** Chat images live in a private bucket, so each one is shown through a short-lived signed URL. */
+function ChatImage({ value }: { value: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setUrl(null);
+    setFailed(false);
+    resolveChatImage(value).then((resolved) => {
+      if (!active) return;
+      if (resolved) setUrl(resolved);
+      else setFailed(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [value]);
+
+  if (failed) {
+    return (
+      <span className="mb-1.5 flex items-center gap-2 rounded-lg bg-canvas px-3 py-2 text-xs text-mist">
+        <ImageOff className="h-4 w-4" aria-hidden="true" /> Image unavailable
+      </span>
+    );
+  }
+  if (!url) {
+    return <span className="mb-1.5 block h-40 w-56 max-w-full animate-pulse rounded-2xl bg-lavender/70" aria-label="Loading image" />;
+  }
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer" className="mb-1.5 block">
+      <img src={url} alt="Shared photo" loading="lazy" className="max-h-72 w-auto max-w-full rounded-2xl object-cover" />
+    </a>
+  );
+}
+
 export default function ChatBubble({ message, isMe }: ChatBubbleProps) {
-  const initials = isMe ? "You" : "H";
+  const time = new Date(message.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const isImageOnly = !!message.image_url && (message.content === "📎 Image" || message.content.trim() === "");
+  const excerpt = isImageOnly ? "A shared photo" : message.content.length > 80 ? `${message.content.slice(0, 80)}…` : message.content;
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.2 }}
-      className={`flex items-end gap-2 ${isMe ? "flex-row-reverse" : "flex-row"}`}
-    >
-      {/* Avatar */}
-      <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
-        isMe ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground"
-      }`}>
-        {initials}
-      </div>
-
-      {/* Bubble */}
-      <div className={`max-w-[70%] rounded-2xl px-4 py-2.5 ${
-        isMe
-          ? "rounded-br-md bg-primary text-primary-foreground"
-          : "rounded-bl-md bg-secondary text-foreground"
-      }`}>
-        {message.image_url && (
-          <img src={message.image_url} alt="" className="mb-2 max-h-48 rounded-lg" />
+    <div className={cn("group flex flex-col", isMe ? "items-end" : "items-start")}>
+      <div
+        className={cn(
+          "max-w-[85%] rounded-[20px] px-4 py-2.5 sm:max-w-[70%]",
+          isMe
+            ? "rounded-br-md bg-plum bg-[linear-gradient(135deg,#5A4479_0%,#493568_100%)] text-white shadow-soft"
+            : "rounded-bl-md border border-line bg-white text-ink shadow-soft",
+          isImageOnly && "p-1.5",
         )}
-        <p className="text-sm leading-relaxed">{message.content}</p>
-        <p className={`mt-1 text-[10px] ${isMe ? "text-primary-foreground/60" : "text-muted-foreground"}`}>
-          {new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-        </p>
+      >
+        {message.image_url && <ChatImage value={message.image_url} />}
+        {!isImageOnly && <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{message.content}</p>}
       </div>
-    </motion.div>
+      <div className="mt-1 flex items-center gap-1 px-1">
+        <time dateTime={message.created_at} className="text-[11px] text-mist">
+          {time}
+        </time>
+        {!isMe && (
+          <ReportDialog
+            targetType="message"
+            targetId={message.id}
+            targetLabel={excerpt}
+            trigger={
+              <button
+                type="button"
+                aria-label="Report this message"
+                title="Report this message"
+                className={cn(
+                  "flex h-6 w-6 items-center justify-center rounded-md text-mist transition-[opacity,color] hover:text-wine focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dusty",
+                  // Always reachable on touch; revealed on hover/focus where a pointer can hover.
+                  "[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100",
+                )}
+              >
+                <Flag className="h-3 w-3" aria-hidden="true" />
+              </button>
+            }
+          />
+        )}
+      </div>
+    </div>
   );
 }

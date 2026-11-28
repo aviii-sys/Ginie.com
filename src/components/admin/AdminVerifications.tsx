@@ -1,207 +1,325 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
-import { useAuth } from "@/contexts/AuthContext";
-import { Button } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { CheckCircle2, XCircle, Eye, Loader2 } from "lucide-react";
+import { BadgeCheck, CheckCircle2, Eye, ImageOff, Loader2, ShieldAlert, XCircle } from "lucide-react";
 import { toast } from "sonner";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Table, TableBody, TableHeader, TableRow } from "@/components/ui/table";
+import { adminReviewVerification } from "@/lib/api/actions";
+import { errorMessage } from "@/lib/api/errors";
+import { formatDate, formatDateTime } from "@/lib/format";
+import {
+  matches,
+  memberName,
+  useAdminRefresh,
+  useAdminVerifications,
+  useProfileMap,
+  type AdminVerification,
+} from "./adminData";
+import { FilterChips, ListState, MemberCell, Panel, Pill, SearchField, Td, Th, Toolbar, Tr } from "./AdminUi";
 
-interface Verification {
-  id: string;
-  user_id: string;
-  aadhaar_name: string;
-  aadhaar_number_masked: string;
-  front_image_url: string;
-  back_image_url: string;
-  status: string;
-  created_at: string;
-  profile?: { full_name: string; avatar_url: string | null };
+type Filter = "pending" | "approved" | "rejected" | "all";
+
+function VerificationStatus({ status }: { status: string }) {
+  if (status === "approved") return <Pill tone="plum"><CheckCircle2 className="h-3 w-3" aria-hidden="true" />Approved</Pill>;
+  if (status === "rejected") return <Pill tone="wine">Rejected</Pill>;
+  return <Pill tone="soft">Pending</Pill>;
+}
+
+/**
+ * Loads one document through a 5-minute signed URL. The URL lives only in this
+ * component's state, is never linked or cached, and is dropped on close.
+ */
+function DocumentImage({ path, label }: { path: string; label: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setUrl(null);
+    setFailed(false);
+    if (!path) {
+      setFailed(true);
+      return;
+    }
+    supabase.storage
+      .from("aadhaar-docs")
+      .createSignedUrl(path, 300)
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error || !data?.signedUrl) setFailed(true);
+        else setUrl(data.signedUrl);
+      });
+    return () => {
+      active = false;
+      setUrl(null);
+    };
+  }, [path]);
+
+  return (
+    <figure className="min-w-0">
+      <figcaption className="mb-1.5 text-xs font-medium text-mist">{label}</figcaption>
+      <div className="flex aspect-[1.6] items-center justify-center overflow-hidden rounded-xl border border-line bg-canvas">
+        {url ? (
+          <img
+            src={url}
+            alt={label}
+            referrerPolicy="no-referrer"
+            draggable={false}
+            onContextMenu={(e) => e.preventDefault()}
+            className="h-full w-full select-none object-contain"
+          />
+        ) : failed ? (
+          <span className="flex flex-col items-center gap-1 text-xs text-mist">
+            <ImageOff className="h-5 w-5 text-dusty" aria-hidden="true" />
+            Couldn't load this document
+          </span>
+        ) : (
+          <Skeleton className="h-full w-full rounded-none" />
+        )}
+      </div>
+    </figure>
+  );
+}
+
+function ReviewDialog({
+  item,
+  memberLabel,
+  onClose,
+  onDone,
+}: {
+  item: AdminVerification | null;
+  memberLabel: string;
+  onClose: () => void;
+  onDone: () => Promise<void>;
+}) {
+  const [notes, setNotes] = useState("");
+  const [acting, setActing] = useState<"approved" | "rejected" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setNotes(item?.admin_notes ?? "");
+    setError(null);
+  }, [item]);
+
+  const decide = async (status: "approved" | "rejected") => {
+    if (!item) return;
+    if (status === "rejected" && notes.trim().length < 3) {
+      setError("Please explain why, so the member knows what to fix.");
+      return;
+    }
+    setActing(status);
+    setError(null);
+    try {
+      await adminReviewVerification(item.id, status, notes.trim());
+      toast.success(status === "approved" ? `${memberLabel} is now verified` : `Verification for ${memberLabel} rejected`);
+      await onDone();
+      onClose();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setActing(null);
+    }
+  };
+
+  const canApprove = item?.status === "pending";
+  const canReject = item?.status === "pending" || item?.status === "approved";
+
+  return (
+    <Dialog open={item !== null} onOpenChange={(open) => !open && !acting && onClose()}>
+      <DialogContent className="max-h-[92vh] max-w-2xl overflow-y-auto">
+        <DialogHeader className="text-left">
+          <DialogTitle>Review identity verification</DialogTitle>
+          <DialogDescription>
+            {memberLabel} · submitted {formatDateTime(item?.created_at)}
+          </DialogDescription>
+        </DialogHeader>
+
+        {item && (
+          <div className="space-y-5">
+            <dl className="grid grid-cols-2 gap-4 rounded-xl bg-canvas p-4 text-sm sm:grid-cols-3">
+              <div>
+                <dt className="text-xs text-mist">Name on card</dt>
+                <dd className="font-medium text-ink">{item.aadhaar_name || "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-mist">Number</dt>
+                <dd className="font-mono text-ink">{item.aadhaar_number_masked}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-mist">Status</dt>
+                <dd className="mt-0.5"><VerificationStatus status={item.status} /></dd>
+              </div>
+            </dl>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <DocumentImage path={item.front_image_url} label="Front of card" />
+              <DocumentImage path={item.back_image_url} label="Back of card" />
+            </div>
+            <p className="flex items-start gap-2 text-xs text-mist">
+              <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-dusty" aria-hidden="true" />
+              These images are private. They load through links that expire in 5 minutes and are never saved. Don't
+              download, screenshot or share them.
+            </p>
+
+            {(canApprove || canReject) ? (
+              <div className="space-y-1.5">
+                <Label htmlFor="verification-notes">
+                  Note to the member {canApprove ? "(required if you reject)" : "(required)"}
+                </Label>
+                <Textarea
+                  id="verification-notes"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  maxLength={1000}
+                  rows={3}
+                  placeholder="e.g. The photo of the back is blurred. Please upload a clearer one."
+                />
+              </div>
+            ) : (
+              item.admin_notes && (
+                <div className="rounded-xl border border-line p-4 text-sm">
+                  <p className="text-xs text-mist">Note sent to the member</p>
+                  <p className="mt-1 text-ink">{item.admin_notes}</p>
+                </div>
+              )
+            )}
+
+            {error && (
+              <p role="alert" className="rounded-lg bg-wine/10 px-3 py-2 text-sm text-wine">{error}</p>
+            )}
+
+            {(canApprove || canReject) && (
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                {canReject && (
+                  <Button variant="outline" className="text-wine hover:text-wine" disabled={acting !== null} onClick={() => decide("rejected")}>
+                    {acting === "rejected" ? <Loader2 className="animate-spin" aria-hidden="true" /> : <XCircle aria-hidden="true" />}
+                    {item.status === "approved" ? "Revoke verification" : "Reject"}
+                  </Button>
+                )}
+                {canApprove && (
+                  <Button disabled={acting !== null} onClick={() => decide("approved")}>
+                    {acting === "approved" ? <Loader2 className="animate-spin" aria-hidden="true" /> : <CheckCircle2 aria-hidden="true" />}
+                    Approve
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 export default function AdminVerifications() {
-  const { user } = useAuth();
-  const [verifications, setVerifications] = useState<Verification[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [viewItem, setViewItem] = useState<Verification | null>(null);
-  const [frontUrl, setFrontUrl] = useState("");
-  const [backUrl, setBackUrl] = useState("");
-  const [acting, setActing] = useState(false);
+  const verifications = useAdminVerifications();
+  const profiles = useProfileMap();
+  const refresh = useAdminRefresh();
+  const [filter, setFilter] = useState<Filter>("pending");
+  const [search, setSearch] = useState("");
+  const [reviewing, setReviewing] = useState<AdminVerification | null>(null);
 
-  const fetchVerifications = async () => {
-    const { data } = await supabase.from("verifications").select("*").order("created_at", { ascending: false });
+  const all = verifications.data ?? [];
+  const count = (s: Filter) => all.filter((v) => v.status === s).length;
+  const rows = all.filter(
+    (v) =>
+      (filter === "all" || v.status === filter) &&
+      matches(search, v.aadhaar_name, memberName(profiles.byId, v.user_id)),
+  );
 
-    if (data && data.length > 0) {
-      const userIds = data.map(v => v.user_id);
-      const { data: profiles } = await supabase.from("profiles").select("user_id, full_name, avatar_url").in("user_id", userIds);
+  const reviewButton = (v: AdminVerification, full = false) => (
+    <Button variant={v.status === "pending" ? "default" : "outline"} size="sm" className={full ? "w-full" : ""} onClick={() => setReviewing(v)}>
+      <Eye aria-hidden="true" />
+      {v.status === "pending" ? "Review" : "View"}
+      <span className="sr-only"> verification for {memberName(profiles.byId, v.user_id)}</span>
+    </Button>
+  );
 
-      const enriched = data.map(v => ({
-        ...v,
-        profile: profiles?.find(p => p.user_id === v.user_id),
-      }));
-      setVerifications(enriched);
-    } else {
-      setVerifications([]);
-    }
-    setLoading(false);
+  const member = (v: AdminVerification) => {
+    const profile = profiles.byId.get(v.user_id);
+    return <MemberCell name={memberName(profiles.byId, v.user_id)} avatarUrl={profile?.avatar_url} sub={`Card name: ${v.aadhaar_name || "—"}`} />;
   };
-
-  useEffect(() => { fetchVerifications(); }, []);
-
-  const handleView = async (item: Verification) => {
-    setViewItem(item);
-    // Get signed URLs for the images
-    const { data: frontData } = await supabase.storage.from("aadhaar-docs").createSignedUrl(item.front_image_url, 300);
-    const { data: backData } = await supabase.storage.from("aadhaar-docs").createSignedUrl(item.back_image_url, 300);
-    setFrontUrl(frontData?.signedUrl ?? "");
-    setBackUrl(backData?.signedUrl ?? "");
-  };
-
-  const handleAction = async (verificationId: string, userId: string, action: "approved" | "rejected") => {
-    setActing(true);
-    const { error } = await supabase.from("verifications").update({ status: action }).eq("id", verificationId);
-
-    if (error) {
-      toast.error("Failed to update verification");
-      setActing(false);
-      return;
-    }
-
-    await supabase.from("admin_logs").insert({
-      admin_id: user!.id,
-      action: action === "approved" ? "approve_verification" : "reject_verification",
-      target_type: "verification",
-      target_id: userId,
-      details: `${action === "approved" ? "Approved" : "Rejected"} Aadhaar verification`,
-    });
-
-    toast.success(action === "approved" ? "Verification approved" : "Verification rejected");
-    setViewItem(null);
-    setActing(false);
-    fetchVerifications();
-  };
-
-  const statusBadge = (status: string) => {
-    const styles = {
-      pending: "bg-accent/10 text-accent",
-      approved: "bg-primary/10 text-primary",
-      rejected: "bg-destructive/10 text-destructive",
-    };
-    return (
-      <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${styles[status as keyof typeof styles] ?? "bg-secondary text-muted-foreground"}`}>
-        {status.charAt(0).toUpperCase() + status.slice(1)}
-      </span>
-    );
-  };
-
-  if (loading) return <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>;
 
   return (
-    <div className="space-y-4">
-      <div className="glass-card overflow-hidden rounded-xl">
-        <Table>
-          <TableHeader>
-            <TableRow className="border-border/50">
-              <TableHead>Helper</TableHead>
-              <TableHead>Aadhaar Name</TableHead>
-              <TableHead>Masked Number</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Submitted</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {verifications.map(v => (
-              <TableRow key={v.id} className="border-border/30">
-                <TableCell className="font-medium text-foreground">
-                  <div className="flex items-center gap-2">
-                    {v.profile?.avatar_url ? (
-                      <img src={v.profile.avatar_url} className="h-7 w-7 rounded-full object-cover" alt="" />
-                    ) : (
-                      <div className="h-7 w-7 rounded-full bg-secondary" />
-                    )}
-                    {v.profile?.full_name || "Unknown"}
-                  </div>
-                </TableCell>
-                <TableCell>{v.aadhaar_name}</TableCell>
-                <TableCell className="font-mono text-xs">{v.aadhaar_number_masked}</TableCell>
-                <TableCell>{statusBadge(v.status)}</TableCell>
-                <TableCell className="text-xs text-muted-foreground">{new Date(v.created_at).toLocaleDateString()}</TableCell>
-                <TableCell className="text-right">
-                  <Button variant="ghost" size="sm" onClick={() => handleView(v)}>
-                    <Eye className="mr-1 h-4 w-4" /> Review
-                  </Button>
-                </TableCell>
+    <div>
+      <Toolbar>
+        <FilterChips<Filter>
+          label="Filter verifications"
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: "pending", label: "Pending", count: count("pending") },
+            { value: "approved", label: "Approved", count: count("approved") },
+            { value: "rejected", label: "Rejected", count: count("rejected") },
+            { value: "all", label: "All", count: all.length },
+          ]}
+        />
+        <SearchField label="Search verifications" placeholder="Search by member or card name" value={search} onChange={setSearch} />
+      </Toolbar>
+
+      <ListState
+        isLoading={verifications.isLoading || profiles.isLoading}
+        error={verifications.error ?? profiles.error}
+        isEmpty={rows.length === 0}
+        onRetry={() => void refresh()}
+        emptyIcon={BadgeCheck}
+        emptyTitle={filter === "pending" && !search ? "No verifications waiting" : "Nothing matches"}
+        emptyDescription={filter === "pending" && !search ? "New submissions will appear here." : "Try a different search or filter."}
+      >
+        <Panel className="hidden md:block">
+          <Table>
+            <TableHeader>
+              <TableRow className="border-line hover:bg-transparent">
+                <Th className="pl-4">Member</Th>
+                <Th>Number</Th>
+                <Th>Status</Th>
+                <Th>Submitted</Th>
+                <Th className="pr-4 text-right"><span className="sr-only">Actions</span></Th>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-        {verifications.length === 0 && (
-          <p className="p-8 text-center text-sm text-muted-foreground">No verification requests</p>
-        )}
-      </div>
+            </TableHeader>
+            <TableBody>
+              {rows.map((v) => (
+                <Tr key={v.id}>
+                  <Td className="max-w-[320px]">{member(v)}</Td>
+                  <Td className="font-mono text-sm text-ink">{v.aadhaar_number_masked}</Td>
+                  <Td><VerificationStatus status={v.status} /></Td>
+                  <Td className="whitespace-nowrap text-mist">{formatDate(v.updated_at ?? v.created_at)}</Td>
+                  <Td className="text-right">{reviewButton(v)}</Td>
+                </Tr>
+              ))}
+            </TableBody>
+          </Table>
+        </Panel>
 
-      {/* Review Dialog */}
-      <Dialog open={!!viewItem} onOpenChange={() => setViewItem(null)}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Review Verification</DialogTitle>
-          </DialogHeader>
-
-          {viewItem && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-3 text-sm">
-                <div>
-                  <p className="text-muted-foreground">Helper</p>
-                  <p className="font-medium text-foreground">{viewItem.profile?.full_name}</p>
-                </div>
-                <div>
-                  <p className="text-muted-foreground">Aadhaar Name</p>
-                  <p className="font-medium text-foreground">{viewItem.aadhaar_name}</p>
-                </div>
-                <div>
-                  <p className="text-muted-foreground">Masked Number</p>
-                  <p className="font-mono font-medium text-foreground">{viewItem.aadhaar_number_masked}</p>
-                </div>
-                <div>
-                  <p className="text-muted-foreground">Status</p>
-                  {statusBadge(viewItem.status)}
-                </div>
+        <ul className="space-y-3 md:hidden">
+          {rows.map((v) => (
+            <li key={v.id} className="rounded-2xl border border-line bg-white p-4 shadow-soft">
+              <div className="flex items-start justify-between gap-3">
+                {member(v)}
+                <VerificationStatus status={v.status} />
               </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <p className="text-xs text-muted-foreground mb-1">Front</p>
-                  {frontUrl ? (
-                    <img src={frontUrl} alt="Aadhaar Front" className="w-full rounded-lg border border-border" />
-                  ) : (
-                    <div className="h-32 rounded-lg bg-secondary flex items-center justify-center text-xs text-muted-foreground">Loading...</div>
-                  )}
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground mb-1">Back</p>
-                  {backUrl ? (
-                    <img src={backUrl} alt="Aadhaar Back" className="w-full rounded-lg border border-border" />
-                  ) : (
-                    <div className="h-32 rounded-lg bg-secondary flex items-center justify-center text-xs text-muted-foreground">Loading...</div>
-                  )}
-                </div>
+              <div className="mt-3 flex items-center justify-between text-sm">
+                <span className="font-mono text-ink">{v.aadhaar_number_masked}</span>
+                <span className="text-mist">{formatDate(v.updated_at ?? v.created_at)}</span>
               </div>
+              <div className="mt-4">{reviewButton(v, true)}</div>
+            </li>
+          ))}
+        </ul>
+      </ListState>
 
-              {viewItem.status === "pending" && (
-                <div className="flex gap-3 pt-2">
-                  <Button onClick={() => handleAction(viewItem.id, viewItem.user_id, "approved")} disabled={acting} className="flex-1 gradient-primary-bg text-primary-foreground">
-                    <CheckCircle2 className="mr-1 h-4 w-4" /> Approve
-                  </Button>
-                  <Button onClick={() => handleAction(viewItem.id, viewItem.user_id, "rejected")} disabled={acting} variant="destructive" className="flex-1">
-                    <XCircle className="mr-1 h-4 w-4" /> Reject
-                  </Button>
-                </div>
-              )}
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      <ReviewDialog
+        item={reviewing}
+        memberLabel={reviewing ? memberName(profiles.byId, reviewing.user_id) : ""}
+        onClose={() => setReviewing(null)}
+        onDone={async () => {
+          await refresh();
+        }}
+      />
     </div>
   );
 }

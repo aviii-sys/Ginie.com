@@ -14,6 +14,129 @@ export type Database = {
   }
   public: {
     Tables: {
+      client_errors: {
+        Row: {
+          created_at: string
+          id: string
+          message: string
+          path: string | null
+          release: string | null
+          stack: string | null
+          user_agent: string | null
+          user_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          message?: string
+          path?: string | null
+          release?: string | null
+          stack?: string | null
+          user_agent?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          message?: string
+          path?: string | null
+          release?: string | null
+          stack?: string | null
+          user_agent?: string | null
+          user_id?: string | null
+        }
+        Relationships: []
+      }
+      notifications: {
+        Row: {
+          body: string
+          created_at: string
+          email_attempts: number
+          email_claimed_at: string | null
+          email_error: string | null
+          email_next_attempt_at: string | null
+          email_state: string
+          emailed_at: string | null
+          id: string
+          job_id: string | null
+          kind: string
+          link: string | null
+          read_at: string | null
+          title: string
+          user_id: string
+        }
+        Insert: {
+          body?: string
+          created_at?: string
+          id?: string
+          job_id?: string | null
+          kind?: string
+          link?: string | null
+          read_at?: string | null
+          title?: string
+          user_id?: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: string
+          job_id?: string | null
+          kind?: string
+          link?: string | null
+          read_at?: string | null
+          title?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      reports: {
+        Row: {
+          admin_notes: string
+          created_at: string
+          details: string
+          id: string
+          reason: string
+          reporter_id: string
+          resolved_at: string | null
+          resolved_by: string | null
+          snapshot: string
+          status: string
+          target_id: string
+          target_owner_id: string | null
+          target_type: string
+        }
+        Insert: {
+          admin_notes?: string
+          created_at?: string
+          details?: string
+          id?: string
+          reason?: string
+          reporter_id?: string
+          resolved_at?: string | null
+          resolved_by?: string | null
+          snapshot?: string
+          status?: string
+          target_id?: string
+          target_owner_id?: string | null
+          target_type?: string
+        }
+        Update: {
+          admin_notes?: string
+          created_at?: string
+          details?: string
+          id?: string
+          reason?: string
+          reporter_id?: string
+          resolved_at?: string | null
+          resolved_by?: string | null
+          snapshot?: string
+          status?: string
+          target_id?: string
+          target_owner_id?: string | null
+          target_type?: string
+        }
+        Relationships: []
+      }
       admin_logs: {
         Row: {
           action: string
@@ -125,11 +248,14 @@ export type Database = {
       }
       jobs: {
         Row: {
+          cancelled_at: string | null
           category: string
+          completed_at: string | null
           created_at: string
           credit_reward: number
           date_time: string | null
           description: string
+          helper_marked_done_at: string | null
           id: string
           images: string[] | null
           location_lat: number | null
@@ -144,6 +270,9 @@ export type Database = {
           urgency: string
         }
         Insert: {
+          cancelled_at?: string | null
+          completed_at?: string | null
+          helper_marked_done_at?: string | null
           category: string
           created_at?: string
           credit_reward: number
@@ -163,6 +292,9 @@ export type Database = {
           urgency?: string
         }
         Update: {
+          cancelled_at?: string | null
+          completed_at?: string | null
+          helper_marked_done_at?: string | null
           category?: string
           created_at?: string
           credit_reward?: number
@@ -229,6 +361,8 @@ export type Database = {
           completed_jobs: number
           created_at: string
           credits_balance: number
+          deleted_at: string | null
+          email_notifications: boolean
           experience_level: string | null
           full_name: string
           id: string
@@ -252,6 +386,8 @@ export type Database = {
           completed_jobs?: number
           created_at?: string
           credits_balance?: number
+          deleted_at?: string | null
+          email_notifications?: boolean
           experience_level?: string | null
           full_name?: string
           id?: string
@@ -275,6 +411,8 @@ export type Database = {
           completed_jobs?: number
           created_at?: string
           credits_balance?: number
+          deleted_at?: string | null
+          email_notifications?: boolean
           experience_level?: string | null
           full_name?: string
           id?: string
@@ -338,6 +476,7 @@ export type Database = {
           created_at: string
           description: string | null
           id: string
+          job_id: string | null
           type: string
           user_id: string
         }
@@ -347,6 +486,7 @@ export type Database = {
           created_at?: string
           description?: string | null
           id?: string
+          job_id?: string | null
           type: string
           user_id: string
         }
@@ -356,6 +496,7 @@ export type Database = {
           created_at?: string
           description?: string | null
           id?: string
+          job_id?: string | null
           type?: string
           user_id?: string
         }
@@ -423,10 +564,137 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      public_jobs: {
+        Row: {
+          approx_lat: number | null
+          approx_lng: number | null
+          bid_count: number
+          category: string
+          created_at: string
+          credit_reward: number
+          date_time: string | null
+          description: string
+          id: string
+          images: string[] | null
+          location_text: string | null
+          poster_avatar_url: string | null
+          poster_id: string
+          poster_name: string
+          poster_rating: number
+          poster_verified: boolean
+          status: string
+          subcategory: string
+          title: string
+          updated_at: string
+          urgency: string
+        }
+        Relationships: []
+      }
+      public_profiles: {
+        Row: {
+          approx_lat: number | null
+          approx_lng: number | null
+          avatar_url: string | null
+          bio: string | null
+          categories: string[] | null
+          completed_jobs: number
+          created_at: string
+          experience_level: string | null
+          full_name: string
+          is_available: boolean
+          is_verified: boolean
+          neighbourhood: string | null
+          portfolio_images: string[] | null
+          qualifications: string[] | null
+          rating: number
+          rating_count: number
+          skills: string[] | null
+          user_id: string
+          work_radius_km: number
+        }
+        Relationships: []
+      }
     }
     Functions: {
+      admin_ledger_report: {
+        Args: never
+        Returns: { balance: number; difference: number; full_name: string; ledger_total: number; user_id: string }[]
+      }
+      admin_reconcile_ledger: { Args: never; Returns: number }
+      admin_resolve_report: {
+        Args: { _notes?: string; _report_id: string; _status: string }
+        Returns: undefined
+      }
+      delete_my_account: { Args: never; Returns: Json }
+      log_client_error: {
+        Args: { _message: string; _path?: string | null; _release?: string | null; _stack?: string | null; _user_agent?: string | null }
+        Returns: undefined
+      }
+      mark_notifications_read: { Args: { _ids?: string[] | null }; Returns: number }
+      submit_report: {
+        Args: { _details?: string; _reason: string; _target_id: string; _target_type: string }
+        Returns: string
+      }
+      admin_grant_credits: {
+        Args: { _amount: number; _reason: string; _user_id: string }
+        Returns: number
+      }
+      admin_refund_escrow: { Args: { _escrow_id: string }; Returns: number }
+      admin_release_escrow: { Args: { _escrow_id: string }; Returns: number }
+      admin_remove_job: { Args: { _job_id: string }; Returns: number }
+      admin_review_verification: {
+        Args: { _notes?: string; _status: string; _verification_id: string }
+        Returns: undefined
+      }
+      admin_set_user_suspended: {
+        Args: { _suspended: boolean; _user_id: string }
+        Returns: undefined
+      }
+      cancel_job: { Args: { _job_id: string; _reason?: string }; Returns: number }
       complete_job: { Args: { _job_id: string }; Returns: undefined }
+      confirm_completion: { Args: { _job_id: string }; Returns: number }
+      get_community_stats: { Args: never; Returns: Json }
+      is_admin: { Args: never; Returns: boolean }
+      mark_job_done: { Args: { _job_id: string }; Returns: undefined }
+      place_bid: {
+        Args: {
+          _job_id: string
+          _message: string
+          _suggested_credits?: number | null
+          _timeline?: string | null
+        }
+        Returns: string
+      }
+      post_job: {
+        Args: {
+          _approx_lat?: number | null
+          _approx_lng?: number | null
+          _category: string
+          _credit_reward: number
+          _date_time?: string | null
+          _description: string
+          _images?: string[]
+          _location_text?: string
+          _subcategory?: string
+          _title: string
+          _urgency?: string
+        }
+        Returns: string
+      }
+      select_helper: { Args: { _bid_id: string; _job_id: string }; Returns: undefined }
+      submit_rating: {
+        Args: { _job_id: string; _review?: string; _stars: number }
+        Returns: undefined
+      }
+      submit_verification: {
+        Args: {
+          _aadhaar_last4: string
+          _aadhaar_name: string
+          _back_path: string
+          _front_path: string
+        }
+        Returns: undefined
+      }
       get_user_role: {
         Args: { _user_id: string }
         Returns: Database["public"]["Enums"]["app_role"]

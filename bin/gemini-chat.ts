@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import readline from 'node:readline';
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { GoogleGenerativeAI, type ChatSession, type Content } from '@google/generative-ai';
 
 const apiKey = process.env.GEMINI_API_KEY;
 if (!apiKey) {
@@ -11,8 +11,8 @@ if (!apiKey) {
 const genAI = new GoogleGenerativeAI(apiKey);
 const model = genAI.getGenerativeModel({ model: 'gemini-pro' });
 
-let chat: any;
-let history: any[] = [];
+let chat: ChatSession;
+const history: Content[] = [];
 
 async function main() {
   console.log('🤖 Gemini Pro CLI ready! Type your message (or /clear, /exit, /help)');
@@ -40,7 +40,7 @@ async function main() {
       return;
     }
     if (input === '/clear') {
-      history = [];
+      history.length = 0;
       chat = model.startChat({ history: [] });
       console.log('🧹 Chat history cleared.');
       rl.prompt();
@@ -63,8 +63,8 @@ async function main() {
       console.log(response);
       history.push({ role: 'user', parts: [{ text: input }] });
       history.push({ role: 'model', parts: [{ text: response }] });
-    } catch (error: any) {
-      console.error('❌ Error:', error.message);
+    } catch (error: unknown) {
+      console.error('❌ Error:', error instanceof Error ? error.message : String(error));
     }
     rl.prompt();
   });

@@ -1,0 +1,18 @@
+{
+  "name": "ginie-notifier",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Sends Ginie's notification emails from the database outbox via Resend. Runs on Render.",
+  "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js"
+  },
+  "devDependencies": {
+    "@types/node": "22.16.5",
+    "typescript": "5.8.3"
+  }
+}

@@ -1,27 +1,31 @@
-import { useTheme } from "next-themes";
 import { Toaster as Sonner, toast } from "sonner";
 
 type ToasterProps = React.ComponentProps<typeof Sonner>;
 
-const Toaster = ({ ...props }: ToasterProps) => {
-  const { theme = "system" } = useTheme();
-
-  return (
-    <Sonner
-      theme={theme as ToasterProps["theme"]}
-      className="toaster group"
-      toastOptions={{
-        classNames: {
-          toast:
-            "group toast group-[.toaster]:bg-background group-[.toaster]:text-foreground group-[.toaster]:border-border group-[.toaster]:shadow-lg",
-          description: "group-[.toast]:text-muted-foreground",
-          actionButton: "group-[.toast]:bg-primary group-[.toast]:text-primary-foreground",
-          cancelButton: "group-[.toast]:bg-muted group-[.toast]:text-muted-foreground",
-        },
-      }}
-      {...props}
-    />
-  );
-};
+/**
+ * Notifications in the Ginie palette. Pinned to the light theme (the product
+ * has a single light identity), so dark-mode systems don't get dark toasts.
+ * Success and error states use plum and wine; never green or red.
+ */
+const Toaster = ({ ...props }: ToasterProps) => (
+  <Sonner
+    theme="light"
+    position="top-center"
+    className="toaster group"
+    toastOptions={{
+      classNames: {
+        toast:
+          "group toast group-[.toaster]:rounded-xl group-[.toaster]:border-line group-[.toaster]:bg-white group-[.toaster]:text-ink group-[.toaster]:shadow-raised group-[.toaster]:font-body",
+        title: "group-[.toast]:font-medium",
+        description: "group-[.toast]:text-mist",
+        success: "group-[.toaster]:[&_[data-icon]]:text-plum",
+        error: "group-[.toaster]:border-wine/30 group-[.toaster]:[&_[data-icon]]:text-wine",
+        actionButton: "group-[.toast]:bg-plum group-[.toast]:text-white",
+        cancelButton: "group-[.toast]:bg-lavender group-[.toast]:text-plum",
+      },
+    }}
+    {...props}
+  />
+);
 
 export { Toaster, toast };
